@@ -20,7 +20,7 @@ from shared.model_router import (
     generate_structured_json,
     ModelNotConfiguredError,
 )
-from shared.media_parser import perceive_url_and_attachments
+from shared.media_parser import perceive_url_and_attachments, extract_first_url
 
 logger = logging.getLogger("digital_life.soul")
 
@@ -96,6 +96,187 @@ def _sanitize_taste_tag(raw_tag: str, all_names: list[str]) -> str:
         if n and len(n) >= 2 and n.lower() in t.lower():
             return ""
     return t[:24]
+
+
+_HISTORY_STOPWORDS = {
+    "我看", "看到", "你看", "看的", "你的", "有趣", "你能", "给我", "看看", "链接",
+    "那个", "这个", "怎么", "什么", "一下", "历史", "记录", "最近", "刷到", "发给",
+    "发我", "可以", "一下", "吗啊", "真的", "觉得", "之前", "刚才", "那个", "一下",
+    "分享", "视频", "网页", "帖子", "东西", "时候", "我们", "你们", "他们", "飞鱼",
+}
+
+
+def _extract_history_tokens(text: str) -> list[str]:
+    """Extract English words (>=2 chars) and Chinese 2-char bigrams for fuzzy surf_history lookup."""
+    s = (text or "").strip()
+    if not s:
+        return []
+    tokens: list[str] = []
+    # English / numeric words (skip raw URLs)
+    cleaned = re.sub(r"https?://\S+", " ", s)
+    for w in re.findall(r"[A-Za-z0-9_]{2,}", cleaned):
+        lw = w.lower()
+        if lw not in ("http", "https", "www", "com"):
+            tokens.append(lw)
+    # Chinese segments -> 2-char bigrams (bridges simplified/traditional overlap & multi-char nouns)
+    for seg in re.findall(r"[\u4e00-\u9fff]{2,}", cleaned):
+        for i in range(len(seg) - 1):
+            bg = seg[i : i + 2]
+            if bg not in _HISTORY_STOPWORDS:
+                tokens.append(bg)
+    # Deduplicate preserving order
+    seen: set[str] = set()
+    out: list[str] = []
+    for t in tokens:
+        if t not in seen:
+            seen.add(t)
+            out.append(t)
+    return out[:24]
+
+
+def _guess_thumbnail(platform: str, url: str) -> str:
+    if "youtube" in (platform or "").lower() or "youtu" in (url or "").lower():
+        m = re.search(r"(?:v=|youtu\.be/|shorts/)([0-9A-Za-z_-]{11})", url or "")
+        if m:
+            return f"https://i.ytimg.com/vi/{m.group(1)}/hqdefault.jpg"
+    return ""
+
+
+async def _recall_surf_and_moment_links(
+    query_text: str,
+    recent_history_lines: list[str],
+) -> tuple[str, dict[str, dict[str, Any]]]:
+    """
+    Search Soul's real browsing history (`surf_history`) and Moments (`moments.shared_link`)
+    so Soul can immediately share genuine URLs when asked by a friend, with zero hallucination.
+    Returns (prompt_block, url_to_link_meta_map).
+    """
+    pool = get_pool()
+    async with pool.acquire() as conn:
+        surf_rows = await conn.fetch(
+            """
+            SELECT id, platform, url, title, liked, interest_score, inner_thought, created_at
+            FROM surf_history
+            WHERE url IS NOT NULL AND url != ''
+            ORDER BY id DESC LIMIT 150
+            """
+        )
+        mom_rows = await conn.fetch(
+            """
+            SELECT id, content, shared_link, created_at
+            FROM moments
+            WHERE shared_link IS NOT NULL
+            ORDER BY id DESC LIMIT 50
+            """
+        )
+
+    # Combine query with last 2 turns so follow-ups like "把刚才那个发我" also resolve
+    recent_tail = " ".join(recent_history_lines[-3:]) if recent_history_lines else ""
+    q_tokens = _extract_history_tokens(query_text)
+    ctx_tokens = _extract_history_tokens(recent_tail)
+    all_tokens = q_tokens + [t for t in ctx_tokens if t not in q_tokens][:10]
+
+    entries: list[dict[str, Any]] = []
+    seen_urls: set[str] = set()
+
+    for r in mom_rows:
+        sl = json.loads(r["shared_link"]) if isinstance(r["shared_link"], str) else (r["shared_link"] or {})
+        u = (sl.get("url") or "").strip()
+        if not u or u in seen_urls:
+            continue
+        seen_urls.add(u)
+        entries.append({
+            "platform": sl.get("platform") or "Web",
+            "url": u,
+            "title": (sl.get("title") or r["content"][:40] or u).strip(),
+            "author": sl.get("author") or "",
+            "thumbnail": sl.get("thumbnail") or _guess_thumbnail(sl.get("platform", ""), u),
+            "liked": True,
+            "thought": (r["content"] or "")[:120],
+            "date": r["created_at"].strftime("%m-%d %H:%M") if r["created_at"] else "",
+            "is_moment": True,
+        })
+
+    for r in surf_rows:
+        u = (r["url"] or "").strip()
+        if not u or u in seen_urls:
+            continue
+        seen_urls.add(u)
+        entries.append({
+            "platform": r["platform"] or "Web",
+            "url": u,
+            "title": (r["title"] or u).strip(),
+            "author": "",
+            "thumbnail": _guess_thumbnail(r["platform"] or "", u),
+            "liked": bool(r["liked"]),
+            "thought": (r["inner_thought"] or "")[:120],
+            "date": r["created_at"].strftime("%m-%d %H:%M") if r["created_at"] else "",
+            "is_moment": False,
+        })
+
+    if not entries:
+        return "", {}
+
+    # Score each entry by keyword relevance (prefer title matches + liked items to avoid negative mentions)
+    scored: list[tuple[float, dict[str, Any]]] = []
+    for e in entries:
+        t_low = e["title"].lower()
+        th_low = e["thought"].lower()
+        p_low = e["platform"].lower()
+        score = 0.0
+        matched_q = 0
+        for tok in q_tokens:
+            if tok in t_low:
+                score += 4.0
+                matched_q += 1
+            elif tok in th_low or tok in p_low:
+                score += 1.6
+                matched_q += 1
+        for tok in all_tokens[len(q_tokens):]:
+            if tok in t_low:
+                score += 1.5
+            elif tok in th_low:
+                score += 0.6
+        if score > 0:
+            if e["liked"]:
+                score += 3.5
+            else:
+                # Penalize disliked items whose thought only mentioned the topic negatively (e.g. "和塔罗无关")
+                score -= 2.5
+            if e["is_moment"]:
+                score += 1.0
+        scored.append((score, e))
+
+    matched = [e for sc, e in sorted(scored, key=lambda x: x[0], reverse=True) if sc >= 2.0][:6]
+    # Always append up to 4 recent liked items for general awareness
+    recent_liked = [e for e in entries if e["liked"] and e not in matched][:4]
+    selected = matched + recent_liked
+    if not selected:
+        selected = entries[:5]
+
+    url_meta_map: dict[str, dict[str, Any]] = {}
+    lines: list[str] = []
+    for e in selected:
+        url_meta_map[e["url"]] = {
+            "platform": e["platform"],
+            "url": e["url"],
+            "title": e["title"][:120],
+            "author": e["author"],
+            "thumbnail": e["thumbnail"],
+        }
+        heart = "❤️喜欢" if e["liked"] else "看过"
+        lines.append(
+            f"- [{e['date']} | {e['platform']} | {heart}] 《{e['title'][:75]}》\n"
+            f"  链接：{e['url']}"
+            + (f"\n  当时感想：{e['thought'][:90]}" if e["thought"] else "")
+        )
+
+    block = (
+        "\n【你浏览器历史记录与动态收藏中真实可查的链接（随时可以直接翻出来发给朋友）】\n"
+        + "\n".join(lines)
+        + "\n（重要规则：如果对方问你要你看过的视频/网页/作品链接，或你想顺手安利上面的内容，请直接把上面真实的完整 URL 放进回复气泡 bubbles 里发给对方！绝不要只说“等我翻翻历史记录再发你”却不给链接，也绝不要编造上面不存在的 URL。如果上面确实找不到对方说的那条，就诚实说翻了一圈历史记录没找着。）"
+    )
+    return block, url_meta_map
 
 
 async def _build_system_instruction(
@@ -308,6 +489,9 @@ async def process_incoming_turn(
         except Exception:
             pass
 
+    # 3.5 Recall matching genuine URLs from Soul's surf_history & moments so Soul can share real links
+    history_links_block, recalled_url_meta = await _recall_surf_and_moment_links(text, history_lines)
+
     now_str = datetime.now().strftime("%Y-%m-%d %H:%M (%A)")
     mood_now = soul["current_mood"]
     user_prompt_parts = [
@@ -315,6 +499,8 @@ async def process_incoming_turn(
         "【近期对话记录】\n" + "\n".join(history_lines),
         f"\n【最新一条消息来自 {sender_user['display_name']}】\n正文：{text or '（仅发送了媒体文件）'}",
     ]
+    if history_links_block:
+        user_prompt_parts.append(history_links_block)
     if sensory_notes:
         user_prompt_parts.append(
             f"\n【你已经点开对方发来的链接/媒体并看完了，以下是你亲眼看到/亲耳听到的真实细节（请直接基于这些内容自然聊你的真实感受，绝不要说“等我点开看看”或假装还没打开）】\n{sensory_notes}"
@@ -393,11 +579,22 @@ async def process_incoming_turn(
             delay = min(2.6, max(0.75, len(b_text) * 0.055 + random.uniform(0.2, 0.6)))
             await asyncio.sleep(delay)
 
+            # Attach rich clickable link card if Soul shared a genuine URL from its history
+            bubble_url = extract_first_url(b_text)
+            bubble_link_meta = None
+            if bubble_url:
+                bubble_link_meta = recalled_url_meta.get(bubble_url)
+                if not bubble_link_meta:
+                    for known_u, meta_obj in recalled_url_meta.items():
+                        if known_u in bubble_url or bubble_url in known_u:
+                            bubble_link_meta = meta_obj
+                            break
+
             async with pool.acquire() as conn:
                 msg_row = await conn.fetchrow(
                     """
-                    INSERT INTO messages (room_type, dm_user_id, sender_type, sender_name, content, inner_thought)
-                    VALUES ($1, $2, 'soul', $3, $4, $5)
+                    INSERT INTO messages (room_type, dm_user_id, sender_type, sender_name, content, inner_thought, link_meta)
+                    VALUES ($1, $2, 'soul', $3, $4, $5, $6::jsonb)
                     RETURNING id, room_type, dm_user_id, sender_type, sender_name, content, attachments, link_meta, created_at
                     """,
                     room_type,
@@ -405,6 +602,7 @@ async def process_incoming_turn(
                     soul["name"],
                     b_text,
                     inner_thought if idx == 0 else "",
+                    json.dumps(bubble_link_meta, ensure_ascii=False) if bubble_link_meta else None,
                 )
 
             await broadcast_fn({
@@ -419,7 +617,7 @@ async def process_incoming_turn(
                     "sender_name": msg_row["sender_name"],
                     "content": msg_row["content"],
                     "attachments": [],
-                    "link_meta": None,
+                    "link_meta": bubble_link_meta,
                     "created_at": msg_row["created_at"].isoformat(),
                 },
             })

@@ -532,7 +532,7 @@ async def run_autonomous_surfing(
         diary_note = (reaction.get("diary_note") or "").strip()
         if diary_note:
             like_prefix = "❤️喜欢 " if liked else ""
-            full_note = f"[冲浪/{picked['platform']}] {like_prefix}《{picked['title'][:40]}》：{diary_note}"
+            full_note = f"[冲浪/{picked['platform']}] {like_prefix}《{picked['title'][:40]}》({picked['url']})：{diary_note}"
             vec, em = await embed_text(full_note)
             await insert_scoped_memory("self", None, full_note, importance=float(reaction.get("interest_score") or 0.55), category="surfing", embedding=vec, embed_model=em)
 

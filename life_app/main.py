@@ -511,17 +511,39 @@ async def comment_on_moment(moment_id: int, payload: MomentCommentPayload, user:
     txt = payload.text.strip()[:300]
     if not txt:
         raise HTTPException(status_code=400, detail="评论不能为空")
+    now_ts = time.time()
+    deduplicated = False
     async with get_pool().acquire() as conn:
-        r = await conn.fetchrow("SELECT comments FROM moments WHERE id = $1", moment_id)
-        if not r:
-            raise HTTPException(status_code=404, detail="动态不存在")
-        comments: list[dict] = json.loads(r["comments"]) if isinstance(r["comments"], str) else list(r["comments"])
-        comments.append({
-            "author": user["display_name"],
-            "text": txt,
-            "time": time.strftime("%m-%d %H:%M"),
-        })
-        await conn.execute("UPDATE moments SET comments = $1::jsonb WHERE id = $2", json.dumps(comments, ensure_ascii=False), moment_id)
+        async with conn.transaction():
+            r = await conn.fetchrow("SELECT comments FROM moments WHERE id = $1 FOR UPDATE", moment_id)
+            if not r:
+                raise HTTPException(status_code=404, detail="动态不存在")
+            comments: list[dict] = json.loads(r["comments"]) if isinstance(r["comments"], str) else list(r["comments"])
+            # Server-side idempotency: ignore accidental double-click duplicates from same author within 10s
+            for recent in comments[-4:]:
+                if (
+                    not recent.get("is_soul")
+                    and recent.get("author") == user["display_name"]
+                    and recent.get("text") == txt
+                    and (now_ts - float(recent.get("ts") or 0)) < 10.0
+                ):
+                    deduplicated = True
+                    break
+            if not deduplicated:
+                comments.append({
+                    "author": user["display_name"],
+                    "text": txt,
+                    "time": time.strftime("%m-%d %H:%M"),
+                    "ts": round(now_ts, 3),
+                })
+                await conn.execute(
+                    "UPDATE moments SET comments = $1::jsonb WHERE id = $2",
+                    json.dumps(comments, ensure_ascii=False),
+                    moment_id,
+                )
+    if deduplicated:
+        return {"ok": True, "comments": comments, "deduplicated": True}
+
     await hub.broadcast_event({"type": "moment_update", "moment_id": moment_id, "comments": comments})
     asyncio.create_task(
         process_moment_comment_reply(

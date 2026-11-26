@@ -81,10 +81,17 @@ html, body { height: 100%; background: var(--bg); color: var(--text); font-famil
 .stage { flex: 1; display: flex; flex-direction: column; height: 100%; min-width: 0; }
 .stage-header {
   padding: 14px 20px; border-bottom: 1px solid var(--border); background: rgba(21,28,43,0.85);
-  display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  display: flex; align-items: center; justify-content: space-between; gap: 10px;
 }
-.stage-header h2 { font-size: 16px; }
-.header-sub { font-size: 12.5px; color: var(--muted); margin-top: 2px; }
+.stage-header h2 { font-size: 16px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.header-sub { font-size: 12.5px; color: var(--muted); margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.header-actions { display: flex; align-items: center; gap: 6px; flex-shrink: 0; }
+.mobile-only-btn { display: none; }
+.btn-attach:focus-visible, .btn-at:focus-visible, .btn-send:focus-visible,
+.btn-like:focus-visible, .btn-icon:focus-visible, .nav-btn:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
 .typing-pill {
   font-size: 12px; color: #9ec1ff; background: rgba(94,139,255,0.15);
   padding: 4px 12px; border-radius: 999px; animation: pulse 1.3s infinite;
@@ -233,4 +240,12 @@ html, body { height: 100%; background: var(--bg); color: var(--text); font-famil
   .nav-btn .icon { font-size: 17px; }
   .unread { position: absolute; top: 5px; right: 18%; margin-left: 0; }
   .msg-row { max-width: 90%; }
+  .stage-header { padding: 10px 12px; gap: 8px; }
+  .stage-header h2 { font-size: 14.5px; }
+  .header-sub { font-size: 11.5px; }
+  .header-actions .btn-like { padding: 4px 8px; font-size: 11.5px; white-space: nowrap; }
+  .mobile-only-btn {
+    display: inline-flex; align-items: center; justify-content: center;
+    color: #fca5a5; border-color: rgba(242, 107, 107, 0.38);
+  }
 }

@@ -33,9 +33,9 @@
       </form>
 
       <form id="register-form" class="hidden">
-        <input type="text" id="r-username" placeholder="登录用户名 (如 alice)" required autocomplete="username" />
-        <input type="text" id="r-display" placeholder="聊天显示的昵称" required />
-        <input type="password" id="r-password" placeholder="设置密码 (至少6位)" required autocomplete="new-password" />
+        <input type="text" id="r-username" placeholder="登录用户名 (如 alice)" minlength="2" maxlength="24" required autocomplete="username" />
+        <input type="text" id="r-display" placeholder="聊天显示的昵称" maxlength="20" required />
+        <input type="password" id="r-password" placeholder="设置密码 (至少6位)" minlength="6" required autocomplete="new-password" />
         <input type="text" id="r-invite" placeholder="邀请码 (如 ORIGIN-XXXX)" required />
         <div id="r-err" class="err hidden"></div>
         <button type="submit" class="btn-main">验证邀请码并进入</button>
@@ -92,13 +92,14 @@
     <main class="stage">
       <!-- Header -->
       <header class="stage-header">
-        <div>
+        <div style="min-width:0;flex:1;">
           <h2 id="header-title">与 阿澈 私聊</h2>
           <p id="header-sub" class="header-sub">正在读取状态…</p>
         </div>
-        <div style="display:flex;align-items:center;gap:8px;">
+        <div class="header-actions">
           <div id="typing-indicator" class="typing-pill hidden">正在输入…</div>
           <button type="button" id="btn-push-toggle" class="btn-like" title="开启消息与主动搭话系统推送">🔔 开启通知</button>
+          <button type="button" id="btn-logout-mobile" class="btn-like mobile-only-btn" title="退出登录" aria-label="退出登录">退出</button>
         </div>
       </header>
 
@@ -111,10 +112,8 @@
 
         <!-- Composer -->
         <form id="composer" class="composer">
-          <label class="btn-attach" title="分享图片、音乐或短视频">
-            📎
-            <input type="file" id="file-input" accept="image/*,audio/*,video/*" multiple hidden />
-          </label>
+          <button type="button" id="btn-attach" class="btn-attach" aria-label="上传图片、音乐或短视频" title="分享图片、音乐或短视频">📎</button>
+          <input type="file" id="file-input" accept="image/*,audio/*,video/*" multiple hidden />
           <button type="button" id="btn-at-soul" class="btn-at hidden" title="喊它一声">@阿澈</button>
           <textarea id="msg-input" rows="1" placeholder="聊点什么，或者直接甩个视频/音乐链接过来…"></textarea>
           <button type="submit" id="btn-send" class="btn-send">发送</button>

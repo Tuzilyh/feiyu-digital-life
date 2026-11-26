@@ -6,15 +6,21 @@ const state = {
   me: null,
   soul: { name: "阿澈", mood: "平静", activity_status: "" },
   members: {},
-  activeView: "dm", // 'dm' | 'group' | 'moments'
+  activeView: "dm", // 'dm' | 'group' | 'moments' | 'announcements' | 'feedback'
   dmMessages: [],
   groupMessages: [],
   moments: [],
   announcements: [],
   myFeedbacks: [],
-  pendingAttachments: [],
+  drafts: { dm: "", group: "" },
+  pendingAttachmentsByRoom: { dm: [], group: [] },
+  momentDrafts: {},
   ws: null,
 };
+
+function currentChatRoom() {
+  return state.activeView === "group" ? "group" : "dm";
+}
 
 async function api(path, opts = {}) {
   const headers = Object.assign({}, opts.headers || {});
@@ -71,17 +77,30 @@ document.getElementById("login-form").addEventListener("submit", async (e) => {
   }
 });
 
+const regPwInput = document.getElementById("r-password");
+regPwInput?.addEventListener("input", () => {
+  const v = regPwInput.value || "";
+  regPwInput.setCustomValidity(v.length > 0 && v.length < 6 ? "密码至少需要 6 位" : "");
+});
+
 document.getElementById("register-form").addEventListener("submit", async (e) => {
   e.preventDefault();
   const errEl = document.getElementById("r-err");
   errEl.classList.add("hidden");
+  const pw = document.getElementById("r-password").value || "";
+  if (pw.length < 6) {
+    errEl.textContent = "密码至少需要 6 位";
+    errEl.classList.remove("hidden");
+    document.getElementById("r-password").focus();
+    return;
+  }
   try {
     await api("/api/auth/register", {
       method: "POST",
       body: {
         username: document.getElementById("r-username").value,
         display_name: document.getElementById("r-display").value,
-        password: document.getElementById("r-password").value,
+        password: pw,
         invite_code: document.getElementById("r-invite").value,
       },
     });
@@ -92,22 +111,48 @@ document.getElementById("register-form").addEventListener("submit", async (e) =>
   }
 });
 
-document.getElementById("btn-logout").addEventListener("click", async () => {
+async function handleLogout() {
+  if (!confirm("确定要退出当前账号吗？")) return;
   await api("/api/auth/logout", { method: "POST" }).catch(() => {});
-  location.reload();
-});
+  location.replace("/");
+}
 
-// --- Navigation ---
+document.getElementById("btn-logout").addEventListener("click", handleLogout);
+document.getElementById("btn-logout-mobile")?.addEventListener("click", handleLogout);
+
+// --- Navigation & URL View Sync ---
+function syncViewToUrl(view) {
+  try {
+    const target = view === "dm" ? "/" : `/?view=${encodeURIComponent(view)}`;
+    if (location.pathname + location.search !== target) {
+      if (window.Capacitor) {
+        history.replaceState({ view }, "", target);
+      } else {
+        history.pushState({ view }, "", target);
+      }
+    }
+  } catch (_) {}
+}
+
+function switchActiveView(view, opts = {}) {
+  const { syncUrl = true } = opts;
+  const inputEl = document.getElementById("msg-input");
+  if (inputEl && (state.activeView === "dm" || state.activeView === "group")) {
+    state.drafts[state.activeView] = inputEl.value;
+  }
+  state.activeView = view;
+  document.querySelectorAll(".nav-btn").forEach((b) => b.classList.toggle("active", b.dataset.view === view));
+  if (view === "dm") document.getElementById("badge-dm").classList.add("hidden");
+  if (view === "group") document.getElementById("badge-group").classList.add("hidden");
+  if (view === "announcements") document.getElementById("badge-ann").classList.add("hidden");
+  if (view === "feedback") document.getElementById("badge-fb").classList.add("hidden");
+  if (syncUrl) syncViewToUrl(view);
+  renderStage();
+}
+
 document.querySelectorAll(".nav-btn").forEach((btn) => {
   btn.addEventListener("click", () => {
-    state.activeView = btn.dataset.view;
-    document.querySelectorAll(".nav-btn").forEach((b) => b.classList.remove("active"));
-    btn.classList.add("active");
-    if (state.activeView === "dm") document.getElementById("badge-dm").classList.add("hidden");
-    if (state.activeView === "group") document.getElementById("badge-group").classList.add("hidden");
-    if (state.activeView === "announcements") document.getElementById("badge-ann").classList.add("hidden");
-    if (state.activeView === "feedback") document.getElementById("badge-fb").classList.add("hidden");
-    renderStage();
+    switchActiveView(btn.dataset.view, { syncUrl: true });
   });
 });
 
@@ -221,6 +266,17 @@ function renderStage() {
   chatSec.classList.remove("hidden");
   atBtn.classList.toggle("hidden", state.activeView !== "group");
 
+  // Restore room-isolated draft, placeholder & pending attachments
+  const room = currentChatRoom();
+  const inpEl = document.getElementById("msg-input");
+  if (inpEl) {
+    inpEl.value = state.drafts[room] || "";
+    inpEl.placeholder = room === "group"
+      ? `在「小客厅」群聊发言（所有人可见，点 @${state.soul.name} 喊它）…`
+      : `发私聊给 ${state.soul.name}，或者直接甩个视频/音乐链接…`;
+  }
+  renderPendingAttachments();
+
   const list = document.getElementById("messages-list");
   list.innerHTML = "";
   const msgs = state.activeView === "dm" ? state.dmMessages : state.groupMessages;
@@ -240,12 +296,45 @@ function renderStage() {
   list.scrollTop = list.scrollHeight;
 }
 
+function renderMomentCommentsHtml(comments) {
+  return (comments || []).map((c) => {
+    if (c.is_soul) {
+      return `<div style="background:rgba(94,139,255,0.1);border-left:2px solid var(--accent);padding:4px 8px;border-radius:6px;margin-top:3px;"><strong style="color:#9ec1ff;">${escapeHtml(c.author)}</strong>${c.reply_to ? ` <span style="color:var(--muted);font-size:12px;">回复 ${escapeHtml(c.reply_to)}</span>` : ""}：${escapeHtml(c.text)} <span style="color:var(--muted);font-size:11px;margin-left:4px;">${escapeHtml(c.time || "")}</span></div>`;
+    }
+    return `<div><strong>${escapeHtml(c.author)}：</strong>${escapeHtml(c.text)} <span style="color:var(--muted);font-size:11px;margin-left:4px;">${escapeHtml(c.time || "")}</span></div>`;
+  }).join("");
+}
+
+function updateSingleMomentCard(momentId) {
+  const m = state.moments.find((x) => x.id === Number(momentId));
+  const card = document.querySelector(`.moment-card[data-mid="${momentId}"]`);
+  if (!m || !card) return;
+  const liked = (m.likes || []).includes(state.me?.display_name);
+  const likeBtn = card.querySelector(`.btn-like[data-mid="${momentId}"]`);
+  if (likeBtn) {
+    likeBtn.textContent = `${liked ? "❤️" : "🤍"} ${(m.likes || []).length ? m.likes.join("、") : "赞一下"}`;
+  }
+  const commBox = card.querySelector(".moment-comments");
+  if (commBox) {
+    commBox.innerHTML = renderMomentCommentsHtml(m.comments || []);
+  }
+}
+
 function renderMoments() {
   const wrap = document.getElementById("moments-list");
+  // Snapshot any live unsent drafts before re-rendering
+  wrap.querySelectorAll(".moment-comment-form").forEach((f) => {
+    const inp = f.querySelector("input");
+    if (inp && f.dataset.mid) {
+      if (inp.value) state.momentDrafts[f.dataset.mid] = inp.value;
+      else delete state.momentDrafts[f.dataset.mid];
+    }
+  });
   wrap.innerHTML = "";
   state.moments.forEach((m) => {
     const card = document.createElement("div");
     card.className = "moment-card";
+    card.dataset.mid = String(m.id);
     const liked = (m.likes || []).includes(state.me.display_name);
     let mediaHtml = "";
     if (m.media_items && m.media_items.length) {
@@ -268,6 +357,7 @@ function renderMoments() {
         </a>
       `;
     }
+    const savedDraft = state.momentDrafts[String(m.id)] || "";
     card.innerHTML = `
       <div class="moment-top">
         <span>#${escapeHtml(m.mood_tag || "日常")}</span>
@@ -277,20 +367,15 @@ function renderMoments() {
       ${mediaHtml}
       ${linkHtml}
       <div class="moment-actions">
-        <button class="btn-like" data-mid="${m.id}">
+        <button type="button" class="btn-like" data-mid="${m.id}">
           ${liked ? "❤️" : "🤍"} ${(m.likes || []).length ? m.likes.join("、") : "赞一下"}
         </button>
       </div>
       <div class="moment-comments">
-        ${(m.comments || []).map((c) => {
-          if (c.is_soul) {
-            return `<div style="background:rgba(94,139,255,0.1);border-left:2px solid var(--accent);padding:4px 8px;border-radius:6px;margin-top:3px;"><strong style="color:#9ec1ff;">${escapeHtml(c.author)}</strong>${c.reply_to ? ` <span style="color:var(--muted);font-size:12px;">回复 ${escapeHtml(c.reply_to)}</span>` : ""}：${escapeHtml(c.text)} <span style="color:var(--muted);font-size:11px;margin-left:4px;">${escapeHtml(c.time || "")}</span></div>`;
-          }
-          return `<div><strong>${escapeHtml(c.author)}：</strong>${escapeHtml(c.text)} <span style="color:var(--muted);font-size:11px;margin-left:4px;">${escapeHtml(c.time || "")}</span></div>`;
-        }).join("")}
+        ${renderMomentCommentsHtml(m.comments || [])}
       </div>
       <form class="moment-comment-form" data-mid="${m.id}">
-        <input type="text" placeholder="留句评论…" required />
+        <input type="text" placeholder="留句评论…" value="${escapeHtml(savedDraft)}" required />
         <button type="submit" class="btn-like">发送</button>
       </form>
     `;
@@ -299,24 +384,54 @@ function renderMoments() {
 
   wrap.querySelectorAll(".btn-like[data-mid]").forEach((btn) => {
     btn.addEventListener("click", async () => {
-      const r = await api(`/api/moments/${btn.dataset.mid}/like`, { method: "POST" });
-      const target = state.moments.find((x) => x.id === Number(btn.dataset.mid));
-      if (target) target.likes = r.likes;
-      renderMoments();
+      if (btn.disabled) return;
+      btn.disabled = true;
+      try {
+        const mid = Number(btn.dataset.mid);
+        const r = await api(`/api/moments/${mid}/like`, { method: "POST" });
+        const target = state.moments.find((x) => x.id === mid);
+        if (target) target.likes = r.likes;
+        updateSingleMomentCard(mid);
+      } finally {
+        btn.disabled = false;
+      }
     });
   });
 
   wrap.querySelectorAll(".moment-comment-form").forEach((form) => {
+    const inp = form.querySelector("input");
+    const submitBtn = form.querySelector('button[type="submit"]');
+    const midStr = form.dataset.mid;
+    inp.addEventListener("input", () => {
+      if (inp.value) state.momentDrafts[midStr] = inp.value;
+      else delete state.momentDrafts[midStr];
+    });
     form.addEventListener("submit", async (e) => {
       e.preventDefault();
-      const inp = form.querySelector("input");
-      const r = await api(`/api/moments/${form.dataset.mid}/comment`, {
-        method: "POST",
-        body: { text: inp.value },
-      });
-      const target = state.moments.find((x) => x.id === Number(form.dataset.mid));
-      if (target) target.comments = r.comments;
-      renderMoments();
+      if (form.dataset.submitting === "1") return;
+      const text = inp.value.trim();
+      if (!text) return;
+      form.dataset.submitting = "1";
+      if (submitBtn) submitBtn.disabled = true;
+      inp.value = "";
+      delete state.momentDrafts[midStr];
+      try {
+        const mid = Number(midStr);
+        const r = await api(`/api/moments/${mid}/comment`, {
+          method: "POST",
+          body: { text },
+        });
+        const target = state.moments.find((x) => x.id === mid);
+        if (target) target.comments = r.comments;
+        updateSingleMomentCard(mid);
+      } catch (err) {
+        inp.value = text;
+        state.momentDrafts[midStr] = text;
+        alert(err.message);
+      } finally {
+        form.dataset.submitting = "0";
+        if (submitBtn) submitBtn.disabled = false;
+      }
     });
   });
 }
@@ -421,13 +536,15 @@ document.getElementById("fb-submit-form").addEventListener("submit", async (e) =
 // --- Uploads & Sending ---
 function renderPendingAttachments() {
   const bar = document.getElementById("pending-atts");
-  if (!state.pendingAttachments.length) {
+  const room = currentChatRoom();
+  const list = state.pendingAttachmentsByRoom[room] || [];
+  if (!list.length) {
     bar.classList.add("hidden");
     bar.innerHTML = "";
     return;
   }
   bar.classList.remove("hidden");
-  bar.innerHTML = state.pendingAttachments.map((a, idx) => `
+  bar.innerHTML = list.map((a, idx) => `
     <div class="pending-chip">
       <span>${a.kind === "image" ? "🖼️" : (a.kind === "audio" ? "🎵" : "🎬")} ${escapeHtml(a.original_name)}</span>
       <button type="button" data-idx="${idx}">×</button>
@@ -435,20 +552,25 @@ function renderPendingAttachments() {
   `).join("");
   bar.querySelectorAll("button").forEach((b) => {
     b.addEventListener("click", () => {
-      state.pendingAttachments.splice(Number(b.dataset.idx), 1);
+      state.pendingAttachmentsByRoom[room].splice(Number(b.dataset.idx), 1);
       renderPendingAttachments();
     });
   });
 }
 
+document.getElementById("btn-attach")?.addEventListener("click", () => {
+  document.getElementById("file-input")?.click();
+});
+
 document.getElementById("file-input").addEventListener("change", async (e) => {
   const files = Array.from(e.target.files || []);
+  const room = currentChatRoom();
   for (const f of files) {
     const fd = new FormData();
     fd.append("file", f);
     try {
       const r = await api("/api/upload", { method: "POST", body: fd });
-      state.pendingAttachments.push(r.attachment);
+      state.pendingAttachmentsByRoom[room].push(r.attachment);
       renderPendingAttachments();
     } catch (err) {
       alert(err.message);
@@ -460,10 +582,16 @@ document.getElementById("file-input").addEventListener("change", async (e) => {
 document.getElementById("btn-at-soul").addEventListener("click", () => {
   const inp = document.getElementById("msg-input");
   inp.value = `@${state.soul.name} ` + inp.value;
+  state.drafts[currentChatRoom()] = inp.value;
   inp.focus();
 });
 
 const msgInput = document.getElementById("msg-input");
+msgInput.addEventListener("input", () => {
+  if (state.activeView === "dm" || state.activeView === "group") {
+    state.drafts[state.activeView] = msgInput.value;
+  }
+});
 msgInput.addEventListener("keydown", (e) => {
   if (e.key === "Enter" && !e.shiftKey && window.innerWidth > 720) {
     e.preventDefault();
@@ -471,27 +599,41 @@ msgInput.addEventListener("keydown", (e) => {
   }
 });
 
+let composerSending = false;
 document.getElementById("composer").addEventListener("submit", async (e) => {
   e.preventDefault();
+  if (composerSending) return;
+  const room = currentChatRoom();
   const content = msgInput.value.trim();
-  if (!content && !state.pendingAttachments.length) return;
+  const atts = [...(state.pendingAttachmentsByRoom[room] || [])];
+  if (!content && !atts.length) return;
 
-  const atts = [...state.pendingAttachments];
+  composerSending = true;
+  const sendBtn = document.getElementById("btn-send");
+  if (sendBtn) sendBtn.disabled = true;
   msgInput.value = "";
-  state.pendingAttachments = [];
+  state.drafts[room] = "";
+  state.pendingAttachmentsByRoom[room] = [];
   renderPendingAttachments();
 
   try {
     await api("/api/messages", {
       method: "POST",
       body: {
-        room_type: state.activeView === "group" ? "group" : "dm",
+        room_type: room,
         content,
         attachments: atts,
       },
     });
   } catch (err) {
+    msgInput.value = content;
+    state.drafts[room] = content;
+    state.pendingAttachmentsByRoom[room] = atts;
+    renderPendingAttachments();
     alert(err.message);
+  } finally {
+    composerSending = false;
+    if (sendBtn) sendBtn.disabled = false;
   }
 });
 
@@ -607,7 +749,7 @@ function connectWebSocket() {
       if (target) {
         if (data.likes) target.likes = data.likes;
         if (data.comments) target.comments = data.comments;
-        if (state.activeView === "moments") renderMoments();
+        if (state.activeView === "moments") updateSingleMomentCard(data.moment_id);
       }
     } else if (data.type === "announcement_new") {
       const a = data.announcement;
@@ -668,9 +810,7 @@ function notifyNativeClient(title, body, targetView) {
 window.addEventListener("dl-open-view", (ev) => {
   const v = ev.detail?.view;
   if (v && ["dm", "group", "moments", "announcements", "feedback"].includes(v)) {
-    state.activeView = v;
-    document.querySelectorAll(".nav-btn").forEach((b) => b.classList.toggle("active", b.dataset.view === v));
-    renderStage();
+    switchActiveView(v, { syncUrl: true });
   }
 });
 
@@ -845,9 +985,14 @@ document.addEventListener("keydown", (e) => {
   }
 });
 
-window.addEventListener("popstate", () => {
+window.addEventListener("popstate", (ev) => {
   if (isImageLightboxOpen()) {
     closeImageLightbox(true);
+    return;
+  }
+  const v = ev.state?.view || new URLSearchParams(location.search).get("view") || "dm";
+  if (state.me && ["dm", "group", "moments", "announcements", "feedback"].includes(v) && v !== state.activeView) {
+    switchActiveView(v, { syncUrl: false });
   }
 });
 

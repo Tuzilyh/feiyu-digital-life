@@ -296,16 +296,32 @@
         .replace(/"/g, "&quot;");
     }
 
-    function normalizePlat(p) {
+    function normalizePlat(p, targetUrl) {
       const low = String(p || "").toLowerCase();
-      if (low.includes("bili") || low.includes("b站")) return "bilibili";
-      if (low.includes("youtube") || low.includes("yt")) return "youtube";
-      if (low === "x" || low.includes("twitter")) return "x";
+      let host = "";
+      try {
+        if (targetUrl) host = new URL(targetUrl).hostname.toLowerCase();
+      } catch (_) {}
+
+      if (low.includes("bili") || low.includes("b站") || host.includes("bilibili.com") || host.includes("b23.tv")) {
+        return "bilibili";
+      }
+      if (low.includes("youtube") || low.includes("yt") || host.includes("youtube.com") || host.includes("youtu.be")) {
+        return "youtube";
+      }
+      if (
+        low === "x" || low === "x_web" || low.includes("twitter") ||
+        host === "x.com" || host.endsWith(".x.com") ||
+        host === "twitter.com" || host.endsWith(".twitter.com") ||
+        host === "t.co"
+      ) {
+        return "x";
+      }
       return "other";
     }
 
-    function platBadge(p) {
-      const norm = normalizePlat(p);
+    function platBadge(p, targetUrl) {
+      const norm = normalizePlat(p, targetUrl);
       if (norm === "bilibili") return '<span class="plat-tag plat-bili">📺 B站</span>';
       if (norm === "youtube") return '<span class="plat-tag plat-yt">▶️ YouTube</span>';
       if (norm === "x") return '<span class="plat-tag plat-x">𝕏 X</span>';
@@ -332,7 +348,7 @@
       const countEl = document.getElementById("count-hint");
       const filtered = activeFilter === "all"
         ? allComments
-        : allComments.filter((c) => normalizePlat(c.platform) === activeFilter);
+        : allComments.filter((c) => normalizePlat(c.platform, c.target_url) === activeFilter);
 
       countEl.textContent = `共 ${filtered.length} 条评论`;
 
@@ -348,7 +364,7 @@
             <div class="author-wrap">
               <div class="mini-avatar">${esc(avatarChar)}</div>
               <span class="author-name">${esc(soulName)}</span>
-              ${platBadge(c.platform)}
+              ${platBadge(c.platform, c.target_url)}
             </div>
             <span class="time-str">${esc(fmtTime(c.created_at))}</span>
           </div>

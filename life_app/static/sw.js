@@ -1,4 +1,4 @@
-const CACHE_NAME = "dl-pwa-v11";
+const CACHE_NAME = "dl-pwa-v12";
 const STATIC_ASSETS = ["/", "/manifest.json", "/icon-192.svg", "/static/styles.css", "/static/app.js"];
 
 self.addEventListener("install", (event) => {
