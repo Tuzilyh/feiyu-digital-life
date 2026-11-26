@@ -8,6 +8,7 @@ import httpx
 from bs4 import BeautifulSoup
 
 from shared.model_router import analyze_multimodal_with_gemini
+from shared.web_gate import detect_gate_in_text
 
 logger = logging.getLogger("digital_life.media")
 
@@ -354,10 +355,14 @@ async def perceive_url_and_attachments(
                             tag.decompose()
                         body_excerpt = " ".join(soup.get_text(" ", strip=True).split())[:1200]
 
-                        if thumb:
-                            remote_img = await _fetch_image_bytes(client, thumb, referer=url)
-
-                        if title or len(body_excerpt) >= 80:
+                        # Detect Cloudflare / CAPTCHA / anti-bot challenge pages before trusting static HTML
+                        gate_hit = detect_gate_in_text(title=title, body_text=f"{desc}\n{body_excerpt}")
+                        if gate_hit:
+                            logger.info("Static HTML hit verification gate (%s) for %s", gate_hit, url)
+                            needs_browser_fallback = False
+                        elif title or len(body_excerpt) >= 80:
+                            if thumb:
+                                remote_img = await _fetch_image_bytes(client, thumb, referer=url)
                             link_meta = {
                                 "platform": site_name,
                                 "url": url,
@@ -376,7 +381,11 @@ async def perceive_url_and_attachments(
                         else:
                             needs_browser_fallback = True
                     else:
-                        needs_browser_fallback = True
+                        if page_r.status_code in (401, 403, 429, 503):
+                            logger.info("Static HTTP returned %s for %s — skipping browser fallback.", page_r.status_code, url)
+                            needs_browser_fallback = False
+                        else:
+                            needs_browser_fallback = True
             except Exception as e:
                 logger.warning("URL metadata extraction failed for %s: %s", url, e)
                 needs_browser_fallback = True
@@ -387,7 +396,7 @@ async def perceive_url_and_attachments(
             from life_worker.browser_surfer import browse_url_visually
 
             vis = await browse_url_visually(url, extra_hint=f"朋友分享的链接，附言：{text[:120]}")
-            if vis and (vis.get("visual_notes") or vis.get("excerpt") or (vis.get("title") and vis.get("title") != url)):
+            if vis and vis.get("ok") and not vis.get("blocked") and (vis.get("visual_notes") or vis.get("excerpt")):
                 if link_meta is None or link_meta.get("title") == url:
                     link_meta = {
                         "platform": urlparse(url).hostname or "网页",

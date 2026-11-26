@@ -410,41 +410,66 @@ async def run_autonomous_surfing(
         if not pool_items:
             break
 
-        picked = random.choice(pool_items[:10])
-        seen_urls.add(picked["url"])
+        picked = None
+        link_meta = None
+        sensory_notes = ""
+        # Try up to 4 candidates in this step so gated/CAPTCHA/unreadable pages are cleanly skipped
+        # BEFORE ever entering Soul's consciousness or wasting moments/creations!
+        for _attempt in range(min(4, len(pool_items))):
+            cand = random.choice(pool_items[:10])
+            pool_items = [c for c in pool_items if c["url"] != cand["url"]]
+            seen_urls.add(cand["url"])
 
-        # Perceive content: use Real Headless Browser (Playwright + Screenshot Vision) for Web/Subscribed pages!
-        if picked.get("use_browser") or picked["platform"] == "Web":
-            vis = await browse_url_visually(picked["url"], extra_hint=picked.get("title", ""))
-            if vis and (vis.get("visual_notes") or vis.get("excerpt")):
+            if cand.get("use_browser") or cand["platform"] == "Web":
+                vis = await browse_url_visually(cand["url"], extra_hint=cand.get("title", ""))
+                if not vis or not vis.get("ok") or vis.get("blocked"):
+                    logger.info(
+                        "Skipping gated/unreadable web candidate %s (%s)",
+                        cand["url"],
+                        (vis or {}).get("reason", "blocked"),
+                    )
+                    continue
+                picked = cand
                 link_meta = {
-                    "platform": picked["platform"],
-                    "url": picked["url"],
-                    "title": vis["title"][:120],
-                    "author": picked.get("author", ""),
-                    "thumbnail": picked.get("thumbnail", ""),
+                    "platform": cand["platform"],
+                    "url": cand["url"],
+                    "title": (vis.get("title") or cand["title"])[:120],
+                    "author": cand.get("author", ""),
+                    "thumbnail": cand.get("thumbnail", ""),
                 }
                 sensory_notes = (
                     f"[真·无头浏览器实景截屏阅读] 网页：《{vis['title']}》\n"
                     f"画面与排版视觉笔记：{vis['visual_notes']}\n"
                     f"正文摘录：{vis['excerpt'][:500]}"
                 )
+                break
+            elif cand["platform"] == "Bilibili" and cand.get("desc"):
+                picked = cand
+                link_meta = {
+                    "platform": "Bilibili",
+                    "url": cand["url"],
+                    "title": cand["title"],
+                    "author": f"UP主: {cand['author']}" if cand.get("author") else "Bilibili",
+                    "thumbnail": cand.get("thumbnail", ""),
+                }
+                sensory_notes = (
+                    f"[B站视频] 分区：{cand.get('tname', '')} | 标题：《{cand['title']}》 | UP主：{cand.get('author', '')}\n"
+                    f"简介：{cand.get('desc', '')}"
+                )
+                break
             else:
-                link_meta, sensory_notes = await perceive_url_and_attachments(picked["url"])
-        elif picked["platform"] == "Bilibili" and picked.get("desc"):
-            link_meta = {
-                "platform": "Bilibili",
-                "url": picked["url"],
-                "title": picked["title"],
-                "author": f"UP主: {picked['author']}" if picked.get("author") else "Bilibili",
-                "thumbnail": picked.get("thumbnail", ""),
-            }
-            sensory_notes = (
-                f"[B站视频] 分区：{picked.get('tname', '')} | 标题：《{picked['title']}》 | UP主：{picked.get('author', '')}\n"
-                f"简介：{picked.get('desc', '')}"
-            )
-        else:
-            link_meta, sensory_notes = await perceive_url_and_attachments(picked["url"])
+                lm, sn = await perceive_url_and_attachments(cand["url"])
+                if not (sn or cand.get("desc")):
+                    logger.info("Skipping unreadable candidate %s (empty sensory notes)", cand["url"])
+                    continue
+                picked = cand
+                link_meta, sensory_notes = lm, sn
+                break
+
+        if not picked:
+            # All attempted candidates on this platform were gated/unreadable — hop platform and continue cleanly
+            current_plat = random.choice([p for p in ("Bilibili", "YouTube", "X_Web") if p != current_plat])
+            continue
 
         taste_desc = "、".join(liked_tags) if liked_tags else "还在探索中，对画风独特、有脑洞或好听的内容容易眼前一亮"
         prev_summary = (
