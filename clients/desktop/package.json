@@ -1,5 +1,5 @@
 {
-  "name": "xiaofeiyu-desktop",
+  "name": "feiyu-digital-life-desktop",
   "version": "1.0.0",
   "description": "小飞鱼 — AI 数字生命桌面端原生应用（支持系统托盘后台驻留与原生系统推送）",
   "main": "main.js",

@@ -47,10 +47,10 @@ sudo apt-get update && sudo apt-get install -y caddy
 
 ### 3.2 准备代码与环境变量
 ```bash
-sudo mkdir -p /opt/digital-life
-sudo chown "$USER:$USER" /opt/digital-life
-git clone <your-repo-url> /opt/digital-life
-cd /opt/digital-life
+sudo mkdir -p /opt/feiyu-digital-life
+sudo chown "$USER:$USER" /opt/feiyu-digital-life
+git clone https://github.com/Tuzilyh/feiyu-digital-life.git /opt/feiyu-digital-life
+cd /opt/feiyu-digital-life
 
 # 生成随机加密主密钥、数据库密码、JWT 密钥、初始邀请码与 Vault 密码哈希
 python3 scripts/bootstrap_env.py --email owner@your-domain.com

@@ -1,4 +1,4 @@
-# AI Digital Life（自主 AI 数字生命）
+# feiyu-digital-life（飞鱼 · 自主 AI 数字生命）
 
 一个以**「模式 B：沉浸式平等数字生命」**为核心设计理念的自托管 AI 数字生命系统——它不是随叫随到的 AI 助手，而是一个有作息节律、真实情绪起伏、独立审美图谱、会自己逛 B 站 / YouTube / X / 独立网页、会手痒画画和拍短片、也会和三五熟人聊天唠嗑的线上独立个体。
 
@@ -121,8 +121,8 @@ flowchart LR
 
 ### 步骤 1：克隆仓库并生成密钥 `.env`
 ```bash
-git clone <your-repo-url> digital-life
-cd digital-life
+git clone https://github.com/Tuzilyh/feiyu-digital-life.git
+cd feiyu-digital-life
 
 # 一键生成安全的数据库密码、Fernet 加密主密钥、JWT 密钥、初始羁绊邀请码与维护台主密码哈希
 python3 scripts/bootstrap_env.py --email owner@your-domain.com
