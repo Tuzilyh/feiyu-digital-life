@@ -1,0 +1,32 @@
+{
+  "appId": "com.example.digitallife",
+  "appName": "小飞鱼",
+  "webDir": "www",
+  "server": {
+    "url": "https://your-domain.example.com",
+    "cleartext": false,
+    "allowNavigation": [
+      "your-domain.example.com"
+    ]
+  },
+  "android": {
+    "backgroundColor": "#0e1320",
+    "allowMixedContent": false,
+    "captureInput": true,
+    "webContentsDebuggingEnabled": false
+  },
+  "ios": {
+    "backgroundColor": "#0e1320",
+    "contentInset": "automatic",
+    "allowsLinkPreview": false
+  },
+  "plugins": {
+    "LocalNotifications": {
+      "iconColor": "#4ea8de"
+    },
+    "StatusBar": {
+      "style": "DARK",
+      "backgroundColor": "#0e1320"
+    }
+  }
+}

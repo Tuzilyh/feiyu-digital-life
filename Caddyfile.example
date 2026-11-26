@@ -1,0 +1,35 @@
+# ==============================================================================
+# Caddy Reverse Proxy Template (Auto-HTTPS + Dual-Gate Edge Basic Auth on /vault/)
+#
+# 1. Replace `your-domain.example.com` with your real domain (DNS A record -> VPS IP).
+# 2. Generate a bcrypt password hash for the /vault/ outer Basic Auth gate:
+#      caddy hash-password --plaintext 'YourStrongEdgePassword'
+# 3. Replace `admin` and `<PASTE_CADDY_BCRYPT_HASH_HERE>` below.
+# 4. Validate and reload:
+#      sudo caddy validate --config /etc/caddy/Caddyfile
+#      sudo systemctl reload caddy
+# ==============================================================================
+
+your-domain.example.com {
+	header Strict-Transport-Security "max-age=31536000"
+
+	redir /vault /vault/ 308
+
+	# Owner-only dual-authenticated maintenance console (/vault/)
+	handle_path /vault/* {
+		basic_auth {
+			admin <PASTE_CADDY_BCRYPT_HASH_HERE>
+		}
+		reverse_proxy 127.0.0.1:8101 {
+			header_up X-Real-IP {remote_host}
+		}
+	}
+
+	# Main Digital Life PWA, WebSocket (/ws), /comment wall & /downloads center
+	handle {
+		reverse_proxy 127.0.0.1:8100 {
+			flush_interval -1
+			header_up X-Real-IP {remote_host}
+		}
+	}
+}

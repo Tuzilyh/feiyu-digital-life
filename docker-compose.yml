@@ -1,0 +1,122 @@
+services:
+  postgres:
+    image: pgvector/pgvector:pg16
+    container_name: dl-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: dl_user
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      POSTGRES_DB: digital_life
+      TZ: Asia/Shanghai
+    volumes:
+      - ./data/postgres:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U dl_user -d digital_life"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    deploy:
+      resources:
+        limits:
+          memory: 512M
+
+  redis:
+    image: redis:7-alpine
+    container_name: dl-redis
+    restart: unless-stopped
+    command: ["redis-server", "--appendonly", "yes", "--maxmemory", "128mb", "--maxmemory-policy", "allkeys-lru"]
+    volumes:
+      - ./data/redis:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    deploy:
+      resources:
+        limits:
+          memory: 160M
+
+  life-app:
+    build: .
+    image: digital-life-core:latest
+    container_name: dl-life-app
+    restart: unless-stopped
+    command: ["uvicorn", "life_app.main:app", "--host", "0.0.0.0", "--port", "8100", "--proxy-headers", "--forwarded-allow-ips", "*"]
+    environment:
+      DATABASE_URL: postgresql://dl_user:${POSTGRES_PASSWORD}@postgres:5432/digital_life
+      REDIS_URL: redis://redis:6379/0
+      MASTER_ENCRYPTION_KEY: ${MASTER_ENCRYPTION_KEY}
+      APP_JWT_SECRET: ${APP_JWT_SECRET}
+      ORIGIN_INVITE_CODE: ${ORIGIN_INVITE_CODE}
+      UPLOAD_DIR: /data/uploads
+      VAPID_SUBJECT_EMAIL: ${VAPID_SUBJECT_EMAIL:-owner@example.com}
+      VAULT_TOTP_ACCOUNT: ${VAULT_TOTP_ACCOUNT:-owner@example.com}
+      TZ: ${TZ:-Asia/Shanghai}
+    ports:
+      - "127.0.0.1:8100:8100"
+    volumes:
+      - ./data/uploads:/data/uploads
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    deploy:
+      resources:
+        limits:
+          memory: 1024M
+
+  vault-admin:
+    image: digital-life-core:latest
+    container_name: dl-vault-admin
+    restart: unless-stopped
+    command: ["uvicorn", "vault_admin.main:app", "--host", "0.0.0.0", "--port", "8101", "--proxy-headers", "--forwarded-allow-ips", "*"]
+    environment:
+      DATABASE_URL: postgresql://dl_user:${POSTGRES_PASSWORD}@postgres:5432/digital_life
+      REDIS_URL: redis://redis:6379/0
+      MASTER_ENCRYPTION_KEY: ${MASTER_ENCRYPTION_KEY}
+      VAULT_BOOTSTRAP_HASH_B64: ${VAULT_BOOTSTRAP_HASH_B64}
+      ORIGIN_INVITE_CODE: ${ORIGIN_INVITE_CODE}
+      UPLOAD_DIR: /data/uploads
+      VAPID_SUBJECT_EMAIL: ${VAPID_SUBJECT_EMAIL:-owner@example.com}
+      VAULT_TOTP_ACCOUNT: ${VAULT_TOTP_ACCOUNT:-owner@example.com}
+      TZ: ${TZ:-Asia/Shanghai}
+    ports:
+      - "127.0.0.1:8101:8101"
+    volumes:
+      - ./data/uploads:/data/uploads
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    deploy:
+      resources:
+        limits:
+          memory: 1024M
+
+  life-worker:
+    image: digital-life-core:latest
+    container_name: dl-life-worker
+    restart: unless-stopped
+    command: ["python3", "-m", "life_worker.main"]
+    environment:
+      DATABASE_URL: postgresql://dl_user:${POSTGRES_PASSWORD}@postgres:5432/digital_life
+      REDIS_URL: redis://redis:6379/0
+      MASTER_ENCRYPTION_KEY: ${MASTER_ENCRYPTION_KEY}
+      UPLOAD_DIR: /data/uploads
+      VAPID_SUBJECT_EMAIL: ${VAPID_SUBJECT_EMAIL:-owner@example.com}
+      VAULT_TOTP_ACCOUNT: ${VAULT_TOTP_ACCOUNT:-owner@example.com}
+      TZ: ${TZ:-Asia/Shanghai}
+    volumes:
+      - ./data/uploads:/data/uploads
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    deploy:
+      resources:
+        limits:
+          memory: 1024M

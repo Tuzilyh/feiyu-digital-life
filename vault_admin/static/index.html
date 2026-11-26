@@ -1,0 +1,472 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="robots" content="noindex, nofollow" />
+  <title>Vault · 密钥与灵魂维护台</title>
+  <link rel="stylesheet" href="static/styles.css" />
+</head>
+<body>
+  <!-- Auth Gate View -->
+  <div id="auth-screen" class="auth-wrap">
+    <div class="auth-card">
+      <div class="badge-lock">🔒 OWNER ONLY · 双重认证保护</div>
+      <h1>密钥与灵魂维护台</h1>
+      <p class="sub">仅限所有者访问 · 所有 API Key 与账号凭证采用 AES+HMAC 强加密存储</p>
+      <form id="login-form">
+        <label>应用层维护主密码</label>
+        <input type="password" id="login-password" placeholder="输入 Vault 主密码" required autocomplete="current-password" />
+        <div id="totp-group" class="hidden">
+          <label>动态口令 (2FA TOTP)</label>
+          <input type="text" id="login-totp" placeholder="6 位动态数字" inputmode="numeric" maxlength="6" autocomplete="one-time-code" />
+        </div>
+        <div id="login-error" class="error-msg hidden"></div>
+        <button type="submit" class="btn-primary full">验证身份进入</button>
+      </form>
+    </div>
+  </div>
+
+  <!-- Main Dashboard View -->
+  <div id="dashboard-screen" class="dash-wrap hidden">
+    <header class="topbar">
+      <div class="brand">
+        <span class="dot-live"></span>
+        <div>
+          <strong>Digital Life · 独立维护中枢</strong>
+          <small id="soul-header-meta">正在读取状态…</small>
+        </div>
+      </div>
+      <div class="top-actions">
+        <a href="/" target="_blank" class="btn-ghost">前往聊天 PWA ↗</a>
+        <button id="btn-refresh" class="btn-ghost">刷新状态</button>
+        <button id="btn-logout" class="btn-danger-ghost">安全登出</button>
+      </div>
+    </header>
+
+    <nav class="tabs">
+      <button class="tab active" data-tab="tab-keys">🔑 模型 API 与路由</button>
+      <button class="tab" data-tab="tab-approvals">⚡ 自主心流与审批台 <span id="appr-open-badge" class="hidden" style="background:#f5b841;color:#111;border-radius:999px;padding:1px 7px;font-size:11px;margin-left:4px;">0</span></button>
+      <button class="tab" data-tab="tab-lifecycle">🕒 生命周期</button>
+      <button class="tab" data-tab="tab-billing">📊 账单与 Token</button>
+      <button class="tab" data-tab="tab-board">📮 公告与好友反馈 <span id="fb-open-badge" class="hidden" style="background:#f25f5c;color:#fff;border-radius:999px;padding:1px 7px;font-size:11px;margin-left:4px;">0</span></button>
+      <button class="tab" data-tab="tab-accounts">🌐 社交账号凭证</button>
+      <button class="tab" data-tab="tab-invites">🎟️ 邀请码与成员权重</button>
+      <button class="tab" data-tab="tab-soul">🌱 灵魂种子与潜意识观测</button>
+      <button class="tab" data-tab="tab-security">🛡️ 安全与密码设置</button>
+    </nav>
+
+    <main class="content">
+      <!-- Tab 1: Model Keys & Hybrid Router -->
+      <section id="tab-keys" class="panel active">
+        <div class="card">
+          <h2>Gemini + OpenAI 密钥配置</h2>
+          <p class="hint">已保存的密钥仅显示脱敏掩码；输入框留空表示保持原密钥不变，无需重复粘贴。</p>
+          <div id="models-secrets-list" class="form-grid"></div>
+          <div class="test-bar">
+            <button type="button" class="btn-secondary" id="btn-test-gemini">⚡ 测试 Gemini 连通性</button>
+            <button type="button" class="btn-secondary" id="btn-test-openai">⚡ 测试 OpenAI 连通性</button>
+            <span id="model-test-result" class="test-status"></span>
+          </div>
+        </div>
+
+        <div class="card">
+          <h2>混搭模型分工与路由策略（改完即热生效）</h2>
+          <div class="form-grid two-col">
+            <div>
+              <label>日常对话优先通道</label>
+              <select id="set-primary_chat_provider">
+                <option value="auto">智能混搭 (OpenAI 主对话 + Gemini 全多模态与热备)</option>
+                <option value="gemini">全量优先 Gemini (4-Hydrogen / 4-Carbon)</option>
+                <option value="openai">优先 OpenAI (多模态视频/音乐仍自动走 Gemini)</option>
+              </select>
+            </div>
+            <div>
+              <label>OpenAI Base URL (默认官方)</label>
+              <input type="text" id="set-openai_base_url" placeholder="https://api.openai.com/v1" />
+            </div>
+            <div>
+              <label>OpenAI 日常聊天模型</label>
+              <input type="text" id="set-openai_chat_model" placeholder="gpt-6.2-sol" />
+            </div>
+            <div>
+              <label>OpenAI 深度走心模型</label>
+              <input type="text" id="set-openai_deep_model" placeholder="gpt-6.2-astra" />
+            </div>
+            <div>
+              <label>Gemini 日常聊天主力模型</label>
+              <input type="text" id="set-gemini_chat_model" placeholder="gemini-4-hydrogen" />
+            </div>
+            <div>
+              <label>Gemini 看图/看视频/听歌多模态模型</label>
+              <input type="text" id="set-gemini_multimodal_model" placeholder="gemini-3.8-flash" />
+            </div>
+            <div>
+              <label>Gemini 后台冲浪与群聊旁听轻量模型</label>
+              <input type="text" id="set-gemini_fast_model" placeholder="gemini-3.5-flash-lite" />
+            </div>
+            <div>
+              <label>Gemini 凌晨睡眠反思演化模型</label>
+              <input type="text" id="set-gemini_deep_model" placeholder="gemini-4-hydrogen" />
+            </div>
+            <div>
+              <label>Gemini 自主兴趣生图模型</label>
+              <input type="text" id="set-gemini_image_model" placeholder="gemini-nano-banana-2.1" />
+            </div>
+            <div>
+              <label>Gemini 自主兴趣生视频模型</label>
+              <input type="text" id="set-gemini_video_model" placeholder="gemini-omni-1.2-flash" />
+            </div>
+          </div>
+          <div class="actions-row">
+            <button type="button" id="btn-save-models" class="btn-primary">💾 保存密钥与模型路由</button>
+            <span id="save-models-msg" class="ok-msg"></span>
+          </div>
+        </div>
+      </section>
+
+      <!-- Tab Approvals: Autonomous Heartbeat Controls & Comment/Creation Approval Queue -->
+      <section id="tab-approvals" class="panel">
+        <div class="card">
+          <h2>🌊 自主心流控制台（自动每 20 分钟运行，也可随时手动触发测试）</h2>
+          <p class="hint">系统后台会自动按作息冲浪、在合适时机主动私聊、并在每日凌晨 03:00 执行睡眠脱敏性格演化。你也可以点下方按钮立即触发一次观察效果：</p>
+          <div class="test-bar" style="margin-top:0;">
+            <select id="trigger-platform" style="width:auto;">
+              <option value="">随机平台 (含兴趣订阅源 + 真浏览器)</option>
+              <option value="Subscriptions">优先巡视我的兴趣订阅源 ⭐</option>
+              <option value="Bilibili">指定去逛 Bilibili</option>
+              <option value="YouTube">指定去逛 YouTube</option>
+              <option value="X_Web">指定用真无头浏览器逛 X / 独立网页</option>
+            </select>
+            <button type="button" class="btn-primary btn-life-trigger" data-action="surf">🌊 立即去冲浪一次</button>
+            <button type="button" class="btn-secondary btn-life-trigger" data-action="surf_create">🎨 冲浪并激发创作灵感</button>
+            <button type="button" class="btn-secondary btn-life-trigger" data-action="proactive_chat">💬 测试主动找我搭话</button>
+            <button type="button" class="btn-secondary btn-life-trigger" data-action="thought_moment">✍️ 随手写条感想动态</button>
+            <button type="button" class="btn-secondary btn-life-trigger" data-action="dream">🌙 运行总结脱敏与写日记</button>
+          </div>
+          <div id="trigger-result-box" class="hint" style="margin-top:12px;margin-bottom:0;white-space:pre-wrap;"></div>
+        </div>
+
+        <div class="card">
+          <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:6px;">
+            <h2 style="margin:0;">💬 外部平台评论审批（全部需你人工审阅后发布）</h2>
+            <a href="/comment" target="_blank" rel="noopener" class="pill" style="border-color:rgba(56,189,248,0.45);color:#bae6fd;text-decoration:none;">💬 查看 /comment 评论墙 ↗</a>
+          </div>
+          <p class="hint">
+            飞鱼在 Bilibili / YouTube / X 起草的评论均在此等待你放行或微调：点<strong>「✅ 批准并发布评论」</strong>会发往原平台并同步收录到 <code>/comment</code>；点<strong>「🏠 内部发表」</strong>则仅发表到 <code>/comment</code>（对本体而言与正常发布完全一致）；若点「🚫 算了不发」，按<strong>模式 B</strong>静默内化为它自己的直觉放弃。
+          </p>
+          <div id="vault-comment-approvals" class="thoughts-list"></div>
+        </div>
+
+        <div class="card">
+          <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:6px;">
+            <h2 style="margin:0;">🎨 自主插画 / 短视频生成（自动合规审批 &amp; 超额人工审阅）</h2>
+            <span id="creation-quota-pill" class="pill" style="border-color:var(--accent);color:#9ec1ff;">今日自动额度读取中…</span>
+          </div>
+          <p class="hint">
+            每日限额内（<strong>图片 &lt;= 5 张/天，视频 &lt;= 1 条/天</strong>）由独立合规模型审查伦理与法律后自动放行或静默拦截（绝不触碰飞鱼本体意识）；超过上限的申请将自动留在下方等待你人工审批。
+          </p>
+          <div id="vault-creation-approvals" class="thoughts-list"></div>
+        </div>
+
+        <div class="card">
+          <h2>⭐ 兴趣订阅源（飞鱼自动关注 &amp; 手动投喂常逛列表）</h2>
+          <p class="hint">飞鱼刷到特别喜欢的 UP 主 / YouTube 频道 / 独立网站时会自动加入此列表，冲浪时有 45% 概率优先追更。你也可以手动投喂 RSS、YouTube Atom 源或常逛网站（自动用 Playwright 真无头浏览器实景阅读）。</p>
+          <div class="inline-form">
+            <select id="sub-type" style="max-width:160px;">
+              <option value="rss">RSS / Atom 订阅源</option>
+              <option value="web_site">独立网站 (真浏览器浏览)</option>
+              <option value="youtube_channel">YouTube 频道 RSS</option>
+              <option value="bilibili_up">B站 UP 主主页</option>
+            </select>
+            <input type="text" id="sub-name" placeholder="名称（如：某独立动画博客）" />
+            <input type="text" id="sub-url" placeholder="链接（https://...）" />
+            <button type="button" id="btn-add-sub" class="btn-primary">+ 添加订阅源</button>
+          </div>
+          <div id="vault-subs-list"></div>
+        </div>
+
+        <div class="card">
+          <h2>🧭 最近冲浪足迹（每次最多连刷 5 个 · 自主决定去留与是否喜欢）</h2>
+          <div id="vault-surf-history" class="thoughts-list"></div>
+        </div>
+      </section>
+
+      <!-- Tab Lifecycle: Sleep/Silent/No-Surf Windows, Summary Time, Frequencies & Quotas -->
+      <section id="tab-lifecycle" class="panel">
+        <div class="card">
+          <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:8px;">
+            <h2 style="margin:0;">🕒 生命周期与作息时间段（北京时间 24 小时制）</h2>
+            <span id="lc-phase-pill" class="pill" style="border-color:var(--ok);color:var(--ok);">读取中…</span>
+          </div>
+          <p class="hint">修改后点击下方保存即刻热生效，无需重启容器。</p>
+
+          <div class="form-grid two-col">
+            <div>
+              <label>休整时段（不自主冲浪 / 不主动搭话 / 不发动态，仅回复聊天）</label>
+              <div class="split-inputs">
+                <input type="time" id="lc-no_surf_start" value="23:30" />
+                <span>至</span>
+                <input type="time" id="lc-no_surf_end" value="11:30" />
+              </div>
+            </div>
+            <div>
+              <label>深睡静默时段（不回复任何私聊、群聊与动态评论）</label>
+              <div class="split-inputs">
+                <input type="time" id="lc-silent_start" value="00:30" />
+                <span>至</span>
+                <input type="time" id="lc-silent_end" value="05:30" />
+              </div>
+            </div>
+            <div>
+              <label>每日数据总结、脱敏演化与写日记时间（可选发动态墙）</label>
+              <input type="time" id="lc-summary_time" value="05:30" />
+            </div>
+            <div>
+              <label>后台心跳唤醒间隔（分钟，默认 20）</label>
+              <input type="number" id="lc-heartbeat_interval_minutes" min="5" max="180" step="1" value="20" />
+            </div>
+          </div>
+        </div>
+
+        <div class="card">
+          <h2>💓 冲浪频率、主动搭话冷却与每日自动创作限额</h2>
+          <div class="form-grid two-col">
+            <div>
+              <label>活跃期单次心跳去冲浪的概率（0.00 ~ 1.00，默认 0.30）</label>
+              <input type="number" id="lc-surf_probability" min="0" max="1" step="0.05" value="0.30" />
+            </div>
+            <div>
+              <label>单次冲浪最多连刷数量（1 ~ 5 个，默认 5）</label>
+              <input type="number" id="lc-surf_max_items" min="1" max="5" step="1" value="5" />
+            </div>
+            <div>
+              <label>多久没聊天可主动开口（小时，默认 6 小时）</label>
+              <input type="number" id="lc-proactive_cooldown_hours" min="0.5" max="72" step="0.5" value="6" />
+            </div>
+            <div>
+              <label>活跃期单次心跳主动找人搭话概率（0.00 ~ 1.00，默认 0.12）</label>
+              <input type="number" id="lc-proactive_probability" min="0" max="1" step="0.02" value="0.12" />
+            </div>
+            <div>
+              <label>活跃期随手写纯文字感想动态概率（0.00 ~ 1.00，默认 0.10）</label>
+              <input type="number" id="lc-thought_moment_probability" min="0" max="1" step="0.02" value="0.10" />
+            </div>
+            <div>
+              <label>每日合规自动审批上限（图片张数 / 视频条数）</label>
+              <div class="split-inputs">
+                <input type="number" id="lc-daily_image_auto_limit" min="0" max="30" value="5" title="图片上限" />
+                <span>图 /</span>
+                <input type="number" id="lc-daily_video_auto_limit" min="0" max="10" value="1" title="视频上限" />
+                <span>视频</span>
+              </div>
+            </div>
+            <div>
+              <label>每日对外发评上限（条/天，不含内部发表） / 最大好友人数</label>
+              <div class="split-inputs">
+                <input type="number" id="lc-daily_external_comment_limit" min="0" max="50" value="6" title="每日向外发评上限" />
+                <span>条外评 /</span>
+                <input type="number" id="lc-max_users" min="1" max="100" value="12" title="最大好友人数" />
+                <span>人</span>
+              </div>
+            </div>
+          </div>
+          <div class="actions-row">
+            <button type="button" id="btn-save-lifecycle" class="btn-primary">💾 保存生命周期设置（立即生效）</button>
+            <span id="save-lc-msg" class="ok-msg"></span>
+          </div>
+        </div>
+      </section>
+
+      <!-- Tab Billing: Token Usage & Daily/Monthly USD Cost Estimator -->
+      <section id="tab-billing" class="panel">
+        <div class="card">
+          <h2>📊 实时账单与 Token 消耗概览（单位：USD 美元，北京时间统计）</h2>
+          <p class="hint">按当前官方模型单价（含 Gemini 隐式缓存 5% 折扣价、生图约 $0.04/张、短视频约 $0.22/条）实时估算，从上线记账起自动累计。</p>
+          <div id="billing-kpi-grid" class="traits-grid"></div>
+        </div>
+
+        <div class="card">
+          <h2>🧩 本月按业务场景拆分</h2>
+          <div id="billing-scene-table"></div>
+        </div>
+
+        <div class="card">
+          <h2>🤖 本月按模型拆分</h2>
+          <div id="billing-model-table"></div>
+        </div>
+
+        <div class="card">
+          <h2>📅 近 14 天单日账单明细</h2>
+          <div id="billing-daily-table"></div>
+        </div>
+      </section>
+
+      <!-- Tab Board: Announcements & Friend Feedbacks -->
+      <section id="tab-board" class="panel">
+        <div class="card">
+          <h2>📌 发布全站公告（实时同步至主网页「反馈」栏）</h2>
+          <p class="hint">在这里发布的公告，所有受邀好友在主网页都能看到（你在主网页用自己的主账号也可直接发公告）。</p>
+          <div class="form-grid">
+            <div class="form-grid two-col">
+              <div>
+                <label>公告标题</label>
+                <input type="text" id="ann-title" placeholder="例如：近期更新说明 / 欢迎大家来玩" />
+              </div>
+              <div>
+                <label>署名与置顶</label>
+                <div class="split-inputs">
+                  <input type="text" id="ann-author" value="站长" placeholder="署名" />
+                  <label style="display:flex;align-items:center;gap:6px;white-space:nowrap;margin:0;color:var(--text);">
+                    <input type="checkbox" id="ann-pinned" style="width:auto;" /> 置顶显示
+                  </label>
+                </div>
+              </div>
+            </div>
+            <div>
+              <label>公告正文</label>
+              <textarea id="ann-content" rows="3" placeholder="写下想告诉好友们的话…"></textarea>
+            </div>
+          </div>
+          <div class="actions-row">
+            <button type="button" id="btn-pub-ann" class="btn-primary">📢 立即发布公告</button>
+            <span id="ann-msg" class="ok-msg"></span>
+          </div>
+
+          <div id="vault-ann-list" style="margin-top:18px;"></div>
+        </div>
+
+        <div class="card">
+          <h2>💌 好友反馈收件箱</h2>
+          <p class="hint">好友在主网页「反馈」栏提交的内容会汇总在此；你填写的回复会实时推送到该好友的个人反馈记录中。</p>
+          <div id="vault-fb-list" class="thoughts-list"></div>
+        </div>
+      </section>
+
+      <!-- Tab 2: Telegram & Social Accounts -->
+      <section id="tab-accounts" class="panel">
+        <div class="card">
+          <h2>Telegram 随身通知与审批通道</h2>
+          <p class="hint">配置后，阿澈想发表评论、申请预算生成图片/视频，或主动找你私聊时，将直接推送到你的私人 Telegram。</p>
+          <div id="telegram-secrets-list" class="form-grid"></div>
+          <div class="test-bar">
+            <button type="button" class="btn-secondary" id="btn-test-telegram">📨 验证 Bot 并向我发送测试消息</button>
+            <span id="tg-test-result" class="test-status"></span>
+          </div>
+        </div>
+
+        <div class="card">
+          <h2>外部冲浪与发评专属账号凭证（可随时补充）</h2>
+          <p class="hint">强烈建议使用为数字生命单独注册的全新小号，不要绑定个人主力大号。</p>
+          <div id="platforms-secrets-list" class="form-grid"></div>
+          <div class="actions-row">
+            <button type="button" id="btn-save-accounts" class="btn-primary">💾 加密保存所有账号凭证</button>
+            <span id="save-accounts-msg" class="ok-msg"></span>
+          </div>
+        </div>
+      </section>
+
+      <!-- Tab 3: Invites & User Weights -->
+      <section id="tab-invites" class="panel">
+        <div class="card">
+          <h2>准入邀请码管理（当前上限 &lt;= 12 人，可在「生命周期」页调整）</h2>
+          <p class="hint">请先复制下方 <code>origin_bond</code> 初始羁绊邀请码，前往聊天 PWA 注册你自己的主账号（自动获得 <strong>3.0x</strong> 性格共塑最高权重）。</p>
+          <div class="inline-form">
+            <select id="new-invite-role">
+              <option value="friend">普通朋友邀请码 (1.0x 权重)</option>
+              <option value="origin_bond">创造者羁绊码 (3.0x 高权重)</option>
+            </select>
+            <input type="text" id="new-invite-note" placeholder="备注（如：给阿明留的）" />
+            <button type="button" id="btn-create-invite" class="btn-primary">+ 生成新邀请码</button>
+          </div>
+          <div id="invites-table-wrap"></div>
+        </div>
+
+        <div class="card">
+          <h2>已注册成员与性格影响权重</h2>
+          <div id="users-table-wrap"></div>
+        </div>
+      </section>
+
+      <!-- Tab 4: Soul Seed & Inner Thought Inspector -->
+      <section id="tab-soul" class="panel">
+        <div class="card">
+          <h2>最小化性格底色种子（Seed Soul v0.1）</h2>
+          <div class="form-grid two-col">
+            <div>
+              <label>名字</label>
+              <input type="text" id="soul-name" />
+            </div>
+            <div>
+              <label>活跃清醒时段 (北京时间)</label>
+              <div class="split-inputs">
+                <input type="text" id="soul-wake-start" placeholder="09:00" />
+                <span>至</span>
+                <input type="text" id="soul-wake-end" placeholder="01:30" />
+              </div>
+            </div>
+          </div>
+          <label style="margin-top:12px;display:block;">核心自我认知（模式 B：完全拟人同辈视角）</label>
+          <textarea id="soul-identity" rows="3"></textarea>
+          <div class="traits-grid" id="soul-traits-sliders"></div>
+          <div class="actions-row">
+            <button type="button" id="btn-save-soul" class="btn-primary">🌱 更新灵魂种子参数</button>
+            <span id="save-soul-msg" class="ok-msg"></span>
+          </div>
+        </div>
+
+        <div class="card">
+          <h2>脱敏审美偏好图谱 & 物理记忆分舱统计</h2>
+          <div id="memory-stats-badges" class="badges-row"></div>
+          <div id="taste-tags-cloud" class="badges-row" style="margin-top:10px;"></div>
+        </div>
+
+        <div class="card">
+          <h2>潜意识观测窗（最近对话背后的真实内心 OS）</h2>
+          <p class="hint">仅在此维护台可见，普通聊天端绝不暴露。</p>
+          <div id="thoughts-feed" class="thoughts-list"></div>
+        </div>
+      </section>
+
+      <!-- Tab 5: Vault Security -->
+      <section id="tab-security" class="panel">
+        <div class="card">
+          <h2>修改维护台应用层主密码</h2>
+          <form id="pw-change-form" class="form-grid" style="max-width:460px;">
+            <div>
+              <label>当前主密码</label>
+              <input type="password" id="cur-pw" required />
+            </div>
+            <div>
+              <label>新主密码（至少 10 位）</label>
+              <input type="password" id="new-pw" minlength="10" required />
+            </div>
+            <button type="submit" class="btn-primary">更新主密码并吊销其余会话</button>
+            <span id="pw-msg" class="ok-msg"></span>
+          </form>
+        </div>
+
+        <div class="card">
+          <h2>二次验证 (TOTP 手机动态口令)</h2>
+          <p class="hint">开启后，登录维护台除需通过 Caddy 网关认证 + 应用主密码外，还需输入手机 Authenticator 6 位动态码。</p>
+          <div id="totp-status-box"></div>
+          <div class="actions-row" style="margin-top:12px;">
+            <button type="button" id="btn-setup-totp" class="btn-secondary">生成新的 2FA 密钥</button>
+            <button type="button" id="btn-disable-totp" class="btn-danger-ghost">关闭 2FA</button>
+          </div>
+          <div id="totp-setup-area" class="hidden" style="margin-top:14px;">
+            <p>请在 Google Authenticator / 1Password / Authy 中手动添加密钥：</p>
+            <code id="totp-secret-display" class="code-pill"></code>
+            <div class="inline-form" style="margin-top:10px;">
+              <input type="text" id="totp-verify-code" placeholder="输入手机显示的 6 位验证码" maxlength="6" />
+              <button type="button" id="btn-confirm-totp" class="btn-primary">验证并启用 2FA</button>
+            </div>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <script src="static/vault.js"></script>
+</body>
+</html>

@@ -1,0 +1,257 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="theme-color" content="#0e131d" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <link rel="manifest" href="/manifest.json" />
+  <link rel="icon" href="/icon-192.svg" type="image/svg+xml" />
+  <link rel="apple-touch-icon" href="/icon-192.svg" />
+  <title>小飞鱼</title>
+  <link rel="stylesheet" href="/static/styles.css" />
+</head>
+<body>
+  <!-- Auth Gate (Login / Invite Registration) -->
+  <div id="auth-view" class="auth-shell hidden">
+    <div class="auth-box">
+      <div class="avatar-hero">鱼</div>
+      <h1 id="auth-title">小飞鱼</h1>
+      <p class="auth-sub">私享空间 · 仅对熟人与受邀朋友开放</p>
+
+      <div class="auth-switch">
+        <button type="button" id="tab-login" class="active">已有账号登录</button>
+        <button type="button" id="tab-register">凭邀请码入住</button>
+      </div>
+
+      <form id="login-form">
+        <input type="text" id="l-username" placeholder="用户名 (字母/数字)" required autocomplete="username" />
+        <input type="password" id="l-password" placeholder="密码" required autocomplete="current-password" />
+        <div id="l-err" class="err hidden"></div>
+        <button type="submit" class="btn-main">进来坐坐</button>
+      </form>
+
+      <form id="register-form" class="hidden">
+        <input type="text" id="r-username" placeholder="登录用户名 (如 alice)" required autocomplete="username" />
+        <input type="text" id="r-display" placeholder="聊天显示的昵称" required />
+        <input type="password" id="r-password" placeholder="设置密码 (至少6位)" required autocomplete="new-password" />
+        <input type="text" id="r-invite" placeholder="邀请码 (如 ORIGIN-XXXX)" required />
+        <div id="r-err" class="err hidden"></div>
+        <button type="submit" class="btn-main">验证邀请码并进入</button>
+      </form>
+    </div>
+  </div>
+
+  <!-- Main PWA Shell -->
+  <div id="app-view" class="app-shell hidden">
+    <!-- Sidebar / Bottom Nav -->
+    <aside class="nav-rail">
+      <div class="rail-brand">
+        <div class="soul-avatar" id="rail-soul-avatar">鱼</div>
+        <div class="rail-soul-meta">
+          <strong id="rail-soul-name">飞鱼</strong>
+          <span id="rail-soul-mood" class="mood-pill">在线</span>
+        </div>
+      </div>
+
+      <div class="nav-items">
+        <button class="nav-btn active" data-view="dm">
+          <span class="icon">💬</span>
+          <span class="txt">私聊</span>
+          <span id="badge-dm" class="unread hidden"></span>
+        </button>
+        <button class="nav-btn" data-view="group">
+          <span class="icon">🛋️</span>
+          <span class="txt">小客厅</span>
+          <span id="badge-group" class="unread hidden"></span>
+        </button>
+        <button class="nav-btn" data-view="moments">
+          <span class="icon">✨</span>
+          <span class="txt">动态墙</span>
+        </button>
+        <button class="nav-btn" data-view="announcements">
+          <span class="icon">📢</span>
+          <span class="txt">公告</span>
+          <span id="badge-ann" class="unread hidden"></span>
+        </button>
+        <button class="nav-btn" data-view="feedback">
+          <span class="icon">📮</span>
+          <span class="txt">反馈</span>
+          <span id="badge-fb" class="unread hidden"></span>
+        </button>
+      </div>
+
+      <div class="rail-footer">
+        <div id="me-chip" class="me-chip"></div>
+        <button id="btn-logout" class="btn-icon" title="退出登录">⎋</button>
+      </div>
+    </aside>
+
+    <!-- Main Stage -->
+    <main class="stage">
+      <!-- Header -->
+      <header class="stage-header">
+        <div>
+          <h2 id="header-title">与 阿澈 私聊</h2>
+          <p id="header-sub" class="header-sub">正在读取状态…</p>
+        </div>
+        <div style="display:flex;align-items:center;gap:8px;">
+          <div id="typing-indicator" class="typing-pill hidden">正在输入…</div>
+          <button type="button" id="btn-push-toggle" class="btn-like" title="开启消息与主动搭话系统推送">🔔 开启通知</button>
+        </div>
+      </header>
+
+      <!-- Chat Stream (Shared container rendered by active room dm | group) -->
+      <section id="chat-section" class="chat-section">
+        <div id="messages-list" class="messages-list"></div>
+
+        <!-- Pending Attachment Preview Bar -->
+        <div id="pending-atts" class="pending-atts hidden"></div>
+
+        <!-- Composer -->
+        <form id="composer" class="composer">
+          <label class="btn-attach" title="分享图片、音乐或短视频">
+            📎
+            <input type="file" id="file-input" accept="image/*,audio/*,video/*" multiple hidden />
+          </label>
+          <button type="button" id="btn-at-soul" class="btn-at hidden" title="喊它一声">@阿澈</button>
+          <textarea id="msg-input" rows="1" placeholder="聊点什么，或者直接甩个视频/音乐链接过来…"></textarea>
+          <button type="submit" id="btn-send" class="btn-send">发送</button>
+        </form>
+      </section>
+
+      <!-- Moments & Gallery Wall -->
+      <section id="moments-section" class="moments-section hidden">
+        <div class="moments-banner">
+          <div class="soul-avatar lg">澈</div>
+          <div>
+            <h3 id="moments-soul-name">阿澈的日常与作品墙</h3>
+            <p id="moments-soul-status">平时刷到有意思的东西，或者手痒画的图会丢在这儿</p>
+          </div>
+        </div>
+        <div class="board-card" style="max-width:740px;margin:0 auto 14px;display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;border-color:rgba(78,168,222,0.42);background:linear-gradient(135deg,rgba(78,168,222,0.14),rgba(123,97,255,0.12));">
+          <div>
+            <div style="font-size:15px;font-weight:700;color:var(--text);">📌 置顶 · 冲浪评论墙</div>
+            <div style="font-size:12.5px;color:var(--muted);margin-top:3px;">查看它在 B站、YouTube、X 等各处冲浪时留下的评论与吐槽合集。</div>
+          </div>
+          <a href="/comment" target="_blank" rel="noopener" class="btn-send" style="height:36px;padding:0 16px;font-size:13.5px;text-decoration:none;display:inline-flex;align-items:center;gap:6px;white-space:nowrap;">💬 查看评论墙</a>
+        </div>
+        <div id="moments-list" class="moments-list"></div>
+      </section>
+
+      <!-- Standalone Announcements Section -->
+      <section id="announcements-section" class="moments-section hidden">
+        <div class="board-wrap">
+          <div class="board-block">
+            <div class="board-head">
+              <h3>📢 小窝公告栏</h3>
+              <button type="button" id="btn-toggle-ann-form" class="btn-like hidden">+ 发布新公告</button>
+            </div>
+
+            <div class="board-card" style="margin-bottom:14px;display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;border-color:rgba(78,168,222,0.42);background:linear-gradient(135deg,rgba(78,168,222,0.14),rgba(123,97,255,0.12));">
+              <div>
+                <div style="font-size:15px;font-weight:700;color:var(--text);">📌 置顶 · 小飞鱼原生客户端已上线</div>
+                <div style="font-size:12.5px;color:var(--muted);margin-top:3px;">支持 Windows 电脑版与 Android 手机版，保留全部功能并支持系统消息推送（含服务器直链与蓝奏云分流）。</div>
+              </div>
+              <a href="/downloads" target="_blank" rel="noopener" class="btn-send" style="height:36px;padding:0 16px;font-size:13.5px;text-decoration:none;display:inline-flex;align-items:center;gap:6px;white-space:nowrap;">📥 下载客户端</a>
+            </div>
+
+            <form id="owner-ann-form" class="board-card hidden" style="margin-bottom:14px;">
+              <input type="text" id="pwa-ann-title" placeholder="公告标题…" required style="margin-bottom:8px;" />
+              <textarea id="pwa-ann-content" rows="4" placeholder="写下想告诉好友们的公告内容…" required></textarea>
+              <div style="display:flex;justify-content:space-between;align-items:center;margin-top:10px;">
+                <label style="font-size:13px;color:var(--muted);display:flex;align-items:center;gap:6px;cursor:pointer;">
+                  <input type="checkbox" id="pwa-ann-pinned" /> 置顶此条公告
+                </label>
+                <button type="submit" class="btn-send" style="height:34px;font-size:13px;">立即发布</button>
+              </div>
+            </form>
+
+            <div id="pwa-ann-list" class="moments-list"></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Standalone Feedback Section -->
+      <section id="feedback-section" class="moments-section hidden">
+        <div class="board-wrap">
+          <div class="board-block">
+            <div class="board-head">
+              <h3>💌 给站长提反馈 / 留言</h3>
+            </div>
+            <form id="fb-submit-form" class="board-card">
+              <p style="font-size:12.5px;color:var(--muted);margin-bottom:10px;">
+                遇到体验问题、有新点子或者想悄悄留句话都可以写在这儿（仅站长与你自己可见，不会进入聊天上下文）。
+              </p>
+              <div style="display:flex;gap:8px;margin-bottom:8px;flex-wrap:wrap;">
+                <select id="fb-category">
+                  <option value="suggestion">💡 建议与新点子</option>
+                  <option value="bug">🐛 问题 / Bug 反馈</option>
+                  <option value="note">💬 给站长的留言</option>
+                </select>
+              </div>
+              <textarea id="fb-content" rows="3" placeholder="写下你的想法或遇到的问题…" required></textarea>
+              <div style="display:flex;justify-content:space-between;align-items:center;margin-top:10px;">
+                <span id="fb-ok-toast" style="font-size:12.5px;color:var(--ok);"></span>
+                <button type="submit" class="btn-send" style="height:36px;font-size:13.5px;">投递反馈</button>
+              </div>
+            </form>
+
+            <h4 style="font-size:14px;color:var(--muted);margin:18px 0 10px;">我的历史反馈与站长回复</h4>
+            <div id="my-fb-list" class="moments-list"></div>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <!-- Fullscreen In-App Image Lightbox -->
+  <style>
+    .img-lightbox {
+      position: fixed;
+      inset: 0;
+      z-index: 9999;
+      background: rgba(5, 8, 16, 0.94);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+      backdrop-filter: blur(8px);
+      -webkit-backdrop-filter: blur(8px);
+    }
+    .img-lightbox.hidden { display: none !important; }
+    .img-lightbox img {
+      max-width: 96vw;
+      max-height: 88vh;
+      object-fit: contain;
+      border-radius: 10px;
+      box-shadow: 0 16px 48px rgba(0, 0, 0, 0.65);
+    }
+    .img-lightbox-close {
+      position: fixed;
+      top: max(16px, env(safe-area-inset-top));
+      right: 16px;
+      width: 42px;
+      height: 42px;
+      border-radius: 50%;
+      border: 1px solid rgba(255, 255, 255, 0.24);
+      background: rgba(18, 24, 38, 0.85);
+      color: #fff;
+      font-size: 24px;
+      line-height: 1;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      z-index: 10000;
+    }
+  </style>
+  <div id="img-lightbox" class="img-lightbox hidden" role="dialog" aria-modal="true">
+    <button type="button" id="lightbox-close" class="img-lightbox-close" aria-label="关闭大图">×</button>
+    <img id="lightbox-img" src="" alt="图片预览" />
+  </div>
+
+  <script src="/static/app.js"></script>
+</body>
+</html>

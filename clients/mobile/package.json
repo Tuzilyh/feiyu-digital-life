@@ -1,0 +1,25 @@
+{
+  "name": "xiaofeiyu-mobile",
+  "version": "1.0.0",
+  "description": "小飞鱼 — AI 数字生命手机端原生应用（Android / iOS，基于 Capacitor）",
+  "private": true,
+  "scripts": {
+    "sync": "cap sync",
+    "android:add": "cap add android",
+    "ios:add": "cap add ios",
+    "android:open": "cap open android",
+    "ios:open": "cap open ios"
+  },
+  "dependencies": {
+    "@capacitor/android": "^7.2.0",
+    "@capacitor/app": "^7.0.1",
+    "@capacitor/browser": "^7.0.1",
+    "@capacitor/core": "^7.2.0",
+    "@capacitor/ios": "^7.2.0",
+    "@capacitor/local-notifications": "^7.0.1",
+    "@capacitor/status-bar": "^7.0.1"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "^7.2.0"
+  }
+}

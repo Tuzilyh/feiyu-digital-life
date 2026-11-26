@@ -1,0 +1,41 @@
+# Secrets & Runtime Data (NEVER commit!)
+.env
+.env.*
+!.env.example
+OWNER_CREDENTIALS.txt
+.caddy_vault_hash
+Caddyfile
+data/
+backups/
+
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+.venv/
+venv/
+.pytest_cache/
+
+# Node / Electron / Capacitor Build Artifacts
+node_modules/
+clients/desktop/dist/
+clients/desktop/out/
+clients/mobile/ios/
+clients/mobile/android/build/
+clients/mobile/android/app/build/
+clients/mobile/android/.gradle/
+clients/mobile/android/local.properties
+clients/mobile/android/capacitor-cordova-android-plugins/build/
+*.apk
+*.aab
+*.exe
+*.dmg
+*.AppImage
+*.zip
+
+# IDE & OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+*.log

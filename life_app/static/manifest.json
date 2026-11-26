@@ -1,0 +1,18 @@
+{
+  "name": "小飞鱼",
+  "short_name": "小飞鱼",
+  "description": "小飞鱼的私享小客厅与动态空间",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#0e131d",
+  "theme_color": "#0e131d",
+  "icons": [
+    {
+      "src": "/icon-192.svg",
+      "sizes": "192x192 512x512",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}
